@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice comparison</title>
+  <style>
+    :root { font: 16px/1.5 system-ui, sans-serif; color: #192837; background: #f7f8fa; }
+    body { max-width: 690px; margin: 8vh auto; padding: 0 20px; }
+    h1 { font-size: 1.75rem; letter-spacing: -.04em; margin: 0 0 1.5rem; }
+    h2, label { font-size: .9rem; font-weight: 600; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+    select, button, #log { border: 1px solid #cbd3dc; border-radius: 8px; background: white; }
+    select, button { font: inherit; padding: 10px 14px; cursor: pointer; color: inherit; }
+    select { flex: 1 1 260px; min-width: 0; }
+    #connect { background: #1959c4; color: white; border-color: transparent; font-weight: 600; }
+    #connect.active { background: #ad3333; }
+    :disabled { opacity: .6; cursor: default; }
+    #status { margin: 12px 0 24px; font-size: .95rem; color: #45566a; }
+    #status.error { color: #a42920; }
+    #log { height: 32vh; min-height: 180px; padding: 14px 16px; overflow: auto; overflow-wrap: anywhere; }
+    #log:empty::before { content: "Session activity will appear here."; color: #65758a; }
+    #log p { margin: 0 0 10px; white-space: pre-wrap; }
+    #log strong { color: #1959a6; }
+    ul { padding-left: 22px; margin-top: 0; }
+    h2 { margin: 24px 0 6px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Voice comparison</h1>
+    <label for="model">Model</label>
+    <div class="controls">
+      <select id="model"></select>
+      <button id="connect" disabled>Connect</button>
+      <button id="mute" disabled>Mute</button>
+    </div>
+    <p id="status" role="status">Loading models…</p>
+    <h2>Session log</h2>
+    <div id="log" role="log"></div>
+    <h2>Try the demo tools</h2>
+    <ul>
+      <li>What’s the weather in Mumbai?</li>
+      <li>Where’s my order, number one two three four?</li>
+    </ul>
+  </main>
+  <script type="module" src="/client.js"></script>
+</body>
+</html>
