@@ -1,5 +1,6 @@
 import type { Model, Notice } from "./protocol";
-import { instructions, runTool, tools } from "./tools";
+import { instructions, liveInstructions, runTool, tools, weatherDemoInstructions } from "./tools";
+import { weatherSimulation } from "./weather-demo";
 
 const liveModel = process.env.OPENAI_LIVE_MODEL || "gpt-live-1.1";
 const backend = process.env.OPENAI_BACKEND_MODEL || "gpt-6-luna";
@@ -70,7 +71,7 @@ function openai(key: string, channel: Channel) {
         type: "session.start",
         session: {
           model: liveModel,
-          instructions: "Answer briefly in the user's language. Always delegate weather and order questions to the backend for demo data. Ask for any missing city or order number.",
+          instructions: liveInstructions,
           audio: { format: { type: "audio/pcm", rate: 24000 }, output: { voice: "marin" } },
           delegation: {
             type: "responses",
@@ -149,7 +150,8 @@ function poly(key: string, channel: Channel) {
   };
 }
 
-function gemini(key: string, channel: Channel) {
+function gemini(key: string, channel: Channel, weatherDemo = false) {
+  const simulation = weatherDemo ? weatherSimulation(channel.notify) : undefined;
   const speakers = new Map<string, "You" | "Assistant">();
   const headers = { "x-goog-api-key": key, "api-revision": "2026-05-20" };
   let id: string;
@@ -163,7 +165,7 @@ function gemini(key: string, channel: Channel) {
         headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({
           model: duplex, store: false,
-          system_instruction: "Answer briefly in the user's language. Call get_weather for weather questions and get_order_status for order tracking. Ask for missing details. Report only the returned demo data.",
+          system_instruction: weatherDemo ? weatherDemoInstructions : instructions,
           tools: functions.map(tool => tool.name !== "get_weather" ? tool : {
             type: "function", name: "get_weather", description: "Get the current weather for a city.",
             parameters: {
@@ -189,10 +191,11 @@ function gemini(key: string, channel: Channel) {
     },
     input: (data: string) => ({ event_type: "input.audio.append", data }),
     end: { event_type: "interaction.complete" },
+    dispose: () => simulation?.cancel(),
     receive(e: ProviderEvent) {
       switch (e.event_type) {
         case "interaction.connected":
-          return channel.notify({ type: "ready", model: duplex });
+          return channel.notify({ type: "ready", model: weatherDemo ? duplex + " · Weather simulation enabled" : duplex });
         case "interaction.status_update":
           if (e.status === "failed" || e.status === "cancelled") {
             return channel.fail(e.error?.message || e.message || "Gemini interaction " + e.status + ".");
@@ -201,19 +204,23 @@ function gemini(key: string, channel: Channel) {
         case "output.audio.append":
           return channel.audio(e.data!);
         case "output.transcript.start":
+          if (e.source === "user") simulation?.start(e.transcript_id!);
           speakers.set(e.transcript_id!, e.source === "user" ? "You" : "Assistant");
           break;
         case "output.transcript.delta":
           if (e.text && e.transcription_type !== "interim") {
+            simulation?.append(e.transcript_id!, e.text);
             channel.notify({ type: "caption", speaker: speakers.get(e.transcript_id!) ?? "Assistant", text: e.text, id: e.transcript_id });
           }
           break;
         case "output.transcript.stop":
+          simulation?.stop(e.transcript_id!);
           speakers.delete(e.transcript_id!);
           break;
         case "function_call": {
           const call = e as ProviderEvent & Call;
           if (!call.call_id || !call.name) return channel.fail("Gemini sent a function call without a call ID or name.");
+          if (call.name === "get_weather") simulation?.cancel();
           const result = execute(channel, call);
           return channel.send({ event_type: "function_result", call_id: call.call_id, name: call.name, result, is_error: "error" in result });
         }

@@ -4,6 +4,8 @@ import type { Model, Notice } from "./protocol";
 const select = document.querySelector<HTMLSelectElement>("#model")!;
 const connect = document.querySelector<HTMLButtonElement>("#connect")!;
 const mute = document.querySelector<HTMLButtonElement>("#mute")!;
+const weatherOption = document.querySelector<HTMLLabelElement>("#weather-option")!;
+const weatherDemo = document.querySelector<HTMLInputElement>("#weather-demo")!;
 const status = document.querySelector("#status")!;
 const log = document.querySelector("#log")!;
 
@@ -37,6 +39,7 @@ function entry(label: string, text: string, id?: string) {
 
 function selected() {
   const model = models[select.selectedIndex]!;
+  weatherOption.hidden = model.id !== "gemini";
   connect.disabled = !model.configured;
   if (model.configured) message("Ready. Connect and allow microphone access.");
   else message("Set " + model.keyName + " in .env and restart Bun to connect.", true);
@@ -50,6 +53,7 @@ function stop(error?: string) {
   session.socket?.close();
   session.audio.close();
   select.disabled = false;
+  weatherDemo.disabled = false;
   connect.textContent = "Connect";
   connect.classList.remove("active");
   mute.disabled = true;
@@ -71,6 +75,7 @@ async function start() {
   };
   current = session;
   select.disabled = true;
+  weatherDemo.disabled = true;
   connect.textContent = "Cancel";
   connect.classList.add("active");
   message("Waiting for microphone access…");
@@ -84,7 +89,10 @@ async function start() {
     }, () => { if (current === session) stop("Microphone stopped."); });
     if (current !== session) return;
     message("Connecting to " + model.label + "…");
-    const ws = new WebSocket("ws://" + location.host + "/voice?model=" + model.id);
+    const url = new URL("/voice", "ws://" + location.host);
+    url.searchParams.set("model", model.id);
+    if (model.id === "gemini" && weatherDemo.checked) url.searchParams.set("weatherDemo", "1");
+    const ws = new WebSocket(url);
     session.socket = ws;
     ws.binaryType = "arraybuffer";
     ws.onclose = () => { if (current === session) stop("Connection closed. Reconnect to try again."); };
@@ -106,6 +114,8 @@ async function start() {
           return session.audio.interrupt();
         case "tool":
           return entry(event.name, JSON.stringify(event.args) + " → " + JSON.stringify(event.result));
+        case "simulated_tool":
+          return entry("Simulated · " + event.name, JSON.stringify(event.args) + " → " + JSON.stringify(event.result));
         case "error":
           return stop(event.message);
       }

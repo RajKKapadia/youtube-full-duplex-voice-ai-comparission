@@ -11,4 +11,4 @@ export type Notice =
   | { type: "interrupt" }
   | { type: "error"; message: string }
   | { type: "caption"; speaker: "You" | "Assistant"; text: string; id?: string }
-  | { type: "tool"; name: string; args: unknown; result: unknown };
+  | { type: "tool" | "simulated_tool"; name: string; args: unknown; result: unknown };

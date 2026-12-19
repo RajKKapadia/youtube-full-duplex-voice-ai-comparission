@@ -1,7 +1,31 @@
+const voiceInstructions = [
+  "You are a general-purpose voice assistant. Reply briefly and naturally in the user's language.",
+  'Answer general questions like "Why is the sky blue?" directly from your own knowledge.',
+].join(" ");
+
+const lookupInstructions = "For these lookups, ask for the city or order number if missing and never invent demo results.";
+
 export const instructions = [
-  "You are a voice assistant. Answer briefly and naturally in the user's language.",
-  "Use get_weather for weather and get_order_status for orders.",
-  "These tools return demo data. Ask for missing details and never invent tool results.",
+  voiceInstructions,
+  "Call get_weather only for current local weather and get_order_status only to track a specific order.",
+  lookupInstructions,
+].join(" ");
+
+// Every city has the same simulated conditions, so Duplex can also read them at session start.
+export const demoWeather = { temperature_c: 27, conditions: "Partly cloudy" };
+
+export const weatherDemoInstructions = [
+  voiceInstructions,
+  "For current weather, ask for a city if missing. Once you know the city, call get_weather.",
+  `If a result isn't immediately available, give this preset demo report for any city right away: ${demoWeather.temperature_c} degrees Celsius, ${demoWeather.conditions}.`,
+  "Say it is demo weather. Skip waiting messages and never claim you checked a live source.",
+  "For order tracking, ask for a missing order number and use get_order_status. Never invent order details.",
+].join(" ");
+
+export const liveInstructions = [
+  voiceInstructions,
+  "Delegate requests for current local weather or the status of a specific order to the backend.",
+  lookupInstructions,
 ].join(" ");
 
 export const tools = [
@@ -31,7 +55,7 @@ export function runTool(name: string, args: unknown) {
     const location = "city" in args ? args.city : "location" in args ? args.location : undefined;
     const city = typeof location === "string" && location.trim();
     if (!city) return { error: "City is required" };
-    return { city, temperature_c: 27, conditions: "Partly cloudy" };
+    return { city, ...demoWeather };
   }
   if (name === "get_order_status") {
     const id = "order_id" in args && String(args.order_id).replace(/[ #\-]/g, "");

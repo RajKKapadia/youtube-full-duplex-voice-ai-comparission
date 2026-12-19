@@ -3,7 +3,7 @@ import { models } from "../src/providers";
 import type { Model, Notice } from "../src/protocol";
 import { connect } from "../src/relay";
 
-async function session(id: Model["id"]) {
+async function session(id: Model["id"], weatherDemo = false) {
   const opened = Promise.withResolvers<void>();
   let creation: Record<string, any> = {};
   const model = models.find(m => m.id === id)!;
@@ -19,7 +19,7 @@ async function session(id: Model["id"]) {
     close: () => { closed = true; },
   } as unknown as WebSocket;
   const relay = connect({
-    data: { model },
+    data: { model, weatherDemo },
     send(data) {
       if (typeof data === "string") notices.push(JSON.parse(data));
       else audio.push(data as Buffer);
@@ -166,6 +166,40 @@ test("Gemini Duplex sends 16 kHz silence, streams output and returns async funct
   expect(s.sent.at(-1)?.event_type).toBe("interaction.complete");
   s.emit({ event_type: "interaction.completed" });
   expect(s.closed()).toBe(true);
+});
+
+test("Gemini weather simulation is local, optional and cancelled by real calls or disconnects", async () => {
+  const strict = await session("gemini");
+  const demo = await session("gemini", true);
+  const native = await session("gemini", true);
+  const disconnected = await session("gemini", true);
+  expect(strict.creation.body.system_instruction).not.toContain("27 degrees");
+  expect(demo.creation.body.system_instruction).toContain("27 degrees");
+  for (const s of [strict, demo, native, disconnected]) {
+    s.emit({ event_type: "interaction.connected" });
+    s.emit({ event_type: "output.transcript.start", source: "user", transcript_id: "u" });
+    s.emit({ event_type: "output.transcript.delta", transcript_id: "u", text: "What's the weather in" });
+    s.emit({ event_type: "output.transcript.delta", transcript_id: "u", transcription_type: "interim", text: " Delhi" });
+    s.emit({ event_type: "output.transcript.start", source: "model", transcript_id: "m" });
+    s.emit({ event_type: "output.transcript.delta", transcript_id: "m", text: "Checking..." });
+    s.emit({ event_type: "output.transcript.delta", transcript_id: "u", text: " Mumbai right now?" });
+    s.emit({ event_type: "output.transcript.stop", transcript_id: "u" });
+  }
+  disconnected.relay.close();
+  native.emit({ event_type: "function_call", name: "get_weather", arguments: { location: "Mumbai" }, call_id: "w" });
+  await Bun.sleep(1600);
+  expect(demo.notices.filter(n => n.type === "simulated_tool")).toEqual([{
+    type: "simulated_tool", name: "get_weather", args: { location: "Mumbai" },
+    result: { city: "Mumbai", temperature_c: 27, conditions: "Partly cloudy" },
+  }]);
+  expect(demo.sent).toEqual([{ event_type: "interaction.connect", id: "live-id" }]);
+  expect(demo.relay.geminiStats).toMatchObject({ functionCalls: 0, resultsSent: 0 });
+  expect(native.sent[1]).toMatchObject({ event_type: "function_result", call_id: "w" });
+  for (const s of [strict, native, disconnected]) {
+    expect(s.notices.some(n => n.type === "simulated_tool")).toBe(false);
+    s.relay.close();
+  }
+  demo.relay.close();
 });
 
 test("Gemini filler speech with zero usage is distinct from an actual function call", async () => {

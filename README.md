@@ -26,6 +26,10 @@ A local Bun + TypeScript page for trying one voice model at a time. The page str
 
 Look for the tool name, arguments, and result in the session log. Neither tool contacts an external service. The results are in [src/tools.ts](src/tools.ts).
 
+**For a strict comparison**, uncheck **Simulate the weather tool if Gemini skips it** before connecting to Gemini. The checkbox is on by default for demos. With it enabled, Gemini gets the preset conditions in its starting instructions so it can speak the demo answer even if it skips the call.
+
+For a direct English question like “What's the weather in Mumbai?”, the app waits 1.5 seconds after the user transcript ends. If no weather call arrives, it runs the local tool and logs **Simulated · get_weather**. This entry stays local and never counts as a Gemini call. A late native call still appears separately. The simulation needs a city in the question and does not handle order tracking.
+
 ## Development
 
 `bun run dev` restarts Bun on server changes. Restart after editing browser files and refresh the page. Run `bun run typecheck` and `bun test` for offline checks of the browser build, PCM framing, routes, tools, and simulated provider exchanges. A live microphone and provider accounts are needed to evaluate real speech and latency.
@@ -36,7 +40,7 @@ For a baseline, start a fresh session and ask “What is the weather in Mumbai r
 
 Run `bun tests/check-gemini.ts` for a direct Mumbai weather question. Add `--interrupt` to ask about an eclipse first and switch to weather when the assistant starts answering. Each run opens one live Gemini session using `GEMINI_API_KEY` and may incur charges. It uses local FFmpeg with the `flite` filter to synthesize speech. No browser or microphone is needed.
 
-The check prints captions and tool events. It fails if the relay does not run `get_weather` successfully for Mumbai within 20 seconds of the question. Check the assistant captions separately to see whether Gemini spoke the result. A spoken promise to check the weather alone does not count as a tool call.
+The default check requires a native `get_weather` call for Mumbai within 20 seconds. Check the assistant captions separately to see whether Gemini spoke the result. Run `bun tests/check-gemini.ts --demo` to test the checkbox behavior instead. It requires both a native or simulated Mumbai lookup and assistant captions containing 27 and partly cloudy. It reports which kind of call occurred.
 
 After disconnecting, look in the Bun terminal for `Gemini Live session`. The summary counts incoming `functionCalls`, the subset inside event batches (`batchedCalls`), and replies sent over the socket (`resultsSent`). A `requiresAction` status alone contains no executable call. The counts exclude audio, transcripts and tool arguments.
 

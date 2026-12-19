@@ -27,7 +27,8 @@ export function app(files: Map<string, Blob>) {
         if (req.headers.get("origin") !== url.origin) return new Response("Invalid origin", { status: 403 });
         const model = models.find(m => m.id === url.searchParams.get("model"));
         if (!model?.configured) return new Response("Model unavailable", { status: 400 });
-        if (server.upgrade(req, { data: { model } })) return;
+        const weatherDemo = model.id === "gemini" && url.searchParams.get("weatherDemo") === "1";
+        if (server.upgrade(req, { data: { model, weatherDemo } })) return;
         return new Response("WebSocket required", { status: 426 });
       }
       const file = files.get(url.pathname);

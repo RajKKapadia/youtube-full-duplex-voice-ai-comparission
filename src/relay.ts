@@ -2,7 +2,7 @@ import type { ServerWebSocket } from "bun";
 import { providers } from "./providers";
 import type { Model, Notice } from "./protocol";
 
-export type Client = ServerWebSocket<{ model: Model; relay?: ReturnType<typeof connect> }>;
+export type Client = ServerWebSocket<{ model: Model; weatherDemo?: boolean; relay?: ReturnType<typeof connect> }>;
 
 // DOM typings omit Bun’s server-side WebSocket options.
 const ServerSocket = WebSocket as unknown as new (url: string, options: Bun.WebSocketOptions) => WebSocket;
@@ -25,7 +25,7 @@ export function connect(client: Pick<Client, "send" | "close" | "data">, key: st
       if (pcm.length % 2) return fail("Received an incomplete audio sample.");
       client.send(pcm);
     },
-  });
+  }, client.data.weatherDemo);
   const setup = new AbortController();
   let socket: WebSocket | undefined;
   // Match the Live Interactions example's 100 ms PCM chunks, including silence.
@@ -52,6 +52,7 @@ export function connect(client: Pick<Client, "send" | "close" | "data">, key: st
   function close() {
     if (closed) return;
     closed = true;
+    if ("dispose" in adapter) adapter.dispose();
     clearTimeout(timeout);
     setup.abort();
     if (!socket) return;

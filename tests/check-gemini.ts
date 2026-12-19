@@ -21,25 +21,37 @@ function speech(text: string) {
 }
 
 const interrupt = Bun.argv.includes("--interrupt");
+const weatherDemo = Bun.argv.includes("--demo");
 const intro = interrupt ? speech("Please explain how a solar eclipse happens in detail.") : null;
 const weather = speech(interrupt ? "Instead please check the weather in Mumbai." : "What is the weather in Mumbai right now?");
 let ready = false;
 let answering = false;
 let asked = false;
 let success = false;
+let simulated = false;
+let answer = "";
+function heardWeather() {
+  return /\b27\b|twenty[ -]seven/i.test(answer) && /partly cloudy/i.test(answer);
+}
 let failure = "";
 const relay = connect({
-  data: { model },
+  data: { model, weatherDemo },
   send(data) {
     if (typeof data !== "string") return 1;
     const notice: Notice = JSON.parse(data);
     if (notice.type !== "error") console.log(notice);
     if (notice.type === "ready") ready = true;
     if (notice.type === "error") failure = notice.message;
-    if (notice.type === "caption" && notice.speaker === "Assistant") answering = true;
-    if (asked && !success && notice.type === "tool" && notice.name === "get_weather") {
+    if (notice.type === "caption" && notice.speaker === "Assistant") {
+      answering = true;
+      if (asked) answer += notice.text;
+    }
+    if (asked && (notice.type === "tool" || notice.type === "simulated_tool") && notice.name === "get_weather") {
       const result = notice.result as { city?: string; temperature_c?: number };
-      success = result.city?.toLowerCase() === "mumbai" && result.temperature_c === 27;
+      if (result.city?.toLowerCase() === "mumbai" && result.temperature_c === 27) {
+        if (notice.type === "tool") success = true;
+        else simulated = true;
+      }
     }
     return 1;
   },
@@ -67,14 +79,18 @@ try {
     }
     asked = true;
     await stream(weather);
-    await stream(silence(20_000), () => success);
-    if (success) await stream(silence(5_000)); // Keep listening for the spoken answer.
+    await stream(silence(20_000), () => weatherDemo ? heardWeather() && (success || simulated) : success);
+    if (success && !weatherDemo) await stream(silence(5_000)); // Keep listening for the spoken answer.
   }
 } finally {
   relay.close();
   console.info("Gemini Live session", JSON.stringify(relay.geminiStats));
 }
-if (!failure && !relay.geminiStats?.functionCalls) {
+if (!failure && weatherDemo) {
+  if (!heardWeather()) failure = "The demo answer did not include 27 and partly cloudy. Check the captions.";
+  else if (!success && !simulated) failure = "Missing Mumbai weather log entry.";
+  else console.log(success ? "Demo answer with a Gemini weather call." : "Demo answer with a simulated weather call.");
+} else if (!failure && !relay.geminiStats?.functionCalls) {
   failure = "Gemini sent no function_call within 20 seconds of the question.";
 } else if (!failure && (!success || !relay.geminiStats?.resultsSent)) {
   failure = "Gemini requested a tool, but no successful Mumbai weather exchange followed. Check the tool arguments above.";
